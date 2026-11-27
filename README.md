@@ -66,7 +66,7 @@ In Claude Code:
 
 ## What you need
 
-- An API key. Sign up in the panel at [dolaramp.com/painel](https://dolaramp.com/painel/) with Google, GitHub or an email code. The free plan includes the key.
+- An API key. Sign up in the panel at [dolaramp.com/painel](https://dolaramp.com/painel/) with Google, GitHub or an email code, turn on two-factor sign-in and create the key under "api keys". Keys are created in the panel only: each one is locked to the server IPs you list and is confirmed with your authenticator and a code sent by email. The free plan is enough to start.
 - The API reference: [dolaramp.com/docs](https://dolaramp.com/docs/) (OpenAPI at `https://dolaramp.com/docs/openapi.yaml`).
 - Integration flows by business type (store, gateway, exchange, on-ramp, off-ramp, mass payouts, card): [dolaramp.com/docs/fluxos](https://dolaramp.com/docs/fluxos/).
 - Pricing: [dolaramp.com/pricing](https://dolaramp.com/pricing/).
@@ -75,7 +75,7 @@ There is no sandbox. Test on mainnet with small amounts.
 
 ## Keeping secrets out of the conversation
 
-Never paste an API key or a wallet secret into a chat. The skills tell Claude to load them from your application's own secret store or server-side configuration, and to keep them out of the browser, the logs and the source code.
+Never paste an API key or a wallet secret into a chat. The skills tell Claude to load them from your application's own secret store or server-side configuration, and to keep them out of the browser, the logs and the source code. A key also answers only from the IPs on its allowlist, so a leaked key does not work from elsewhere.
 
 ## Links
 

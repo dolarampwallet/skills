@@ -9,7 +9,7 @@ dolaramp sends a `POST` with `Content-Type: application/json` and the body `{ "e
 
 ## Register an endpoint
 
-`POST /webhooks` with `{ "url": "https://...", "events": [...] }`. HTTPS only, up to 5 endpoints per account. The response returns `id` and `secret`. **The secret is shown once**: store it in your secret manager and load it into your app config at startup.
+`POST /webhooks` with `{ "url": "https://...", "events": [...] }`. HTTPS on the default port (443) only, to a public host, up to 5 endpoints per account. The response returns `id` and `secret`. **The secret is shown once**: store it in your secret manager and load it into your app config at startup.
 
 Events:
 
@@ -23,6 +23,8 @@ Events:
 | `bridge.confirmed` / `bridge.failed` | A cross-network move settled or failed |
 
 Manage with `GET /webhooks`, `DELETE /webhooks/{id}`. Inspect attempts with `GET /webhooks/deliveries`.
+
+The older names `tx.confirmed` / `tx.failed` are still accepted at registration but are delivered as `withdraw.*`; subscribe to `withdraw.*` directly. A low hotwallet balance is not a webhook: it is sent to the account by Telegram and email.
 
 ## Headers on every delivery
 

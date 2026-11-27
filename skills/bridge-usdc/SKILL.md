@@ -74,8 +74,11 @@ A burn always ends in a mint: attestations do not expire, so a slow transfer is 
 | HTTP | Code | Meaning |
 |---|---|---|
 | `400` | `same_network`, `below_minimum` (carries `minimum`), `insufficient_balance`, `invalid_recipient`, `no_hotwallet` | Fix the request |
+| `400` | `invalid_network`, `invalid_amount` (quote) | Fix the request |
 | `401` | `invalid_wallet_secret` | Wrong secret |
+| `403` | `insufficient_scope`, `ip_not_allowlisted`, `ip_allowlist_required` | Key scope or IP allowlist. Configuration, not a failed transfer |
 | `409` | `op_in_progress` | Another operation holds this hotwallet. Retry shortly, same key |
+| `429` | `wallet_secret_locked`, `rate_limited` | Wait (`retry_in_s` or `Retry-After`), same key |
 | `502` | `bridge_failed` | Did not go through (`stage` says where). Check `GET /operations` before retrying |
 | `503` | `sponsor_out_of_gas`, `relayer_not_configured`, `route_fees_unavailable` | Retry later, same key |
 

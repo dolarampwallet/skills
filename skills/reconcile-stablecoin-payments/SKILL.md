@@ -17,7 +17,7 @@ Base URL `https://api.dolaramp.com/v1`, header `X-Api-Key`.
 | The month, for accounting | `GET /statement?month=YYYY-MM` |
 | What is in an address now | `GET /balance/{network}/{address}/{token}` |
 | Did my webhook endpoint receive it | `GET /webhooks/deliveries` |
-| Plan, address usage, fees accrued | `GET /me` |
+| Plan, address usage, withdrawal limits used in the last 24 h | `GET /me` |
 
 ## The ledger
 
@@ -25,7 +25,7 @@ Base URL `https://api.dolaramp.com/v1`, header `X-Api-Key`.
 
 Query: `day` (`YYYY-MM-DD`, UTC), `network`, `token`, `kind` (`deposit`, `sweep`, `withdraw`, `fee_collection`), `sort` (`date_desc`, `amount_desc`, `amount_asc`), `limit` (up to 200), `offset`.
 
-Each row has `kind`, `datetime`, `network`, `token`, `amount_usd`, `fee_usd` (dolaramp), `network_fee_usd` and `activation_usd` (charged by the network on TRON), `tx_hash`, `ref` (the child's `external_ref`, the child address or the destination), `batch_id` and `status`. The answer carries `has_more`.
+Each row has `kind`, `datetime`, `network`, `token`, `amount_usd`, `fee_usd` (dolaramp), `network_fee_usd` and `activation_usd` (charged by the network on TRON), `tx_hash`, `ref` (the child's `external_ref`, the child address or the destination), `batch_id` and `status`. The answer carries `has_more`. The `*_usd` values here are JSON numbers in dollars, not micro-units.
 
 ```ts
 async function ledgerForDay(day: string) {
@@ -67,7 +67,8 @@ async function reconcile(day: string) {
   const rows = await ledgerForDay(day);
 
   for (const r of rows.filter((r) => r.kind === "deposit" && r.status === "confirmed")) {
-    if (!(await db.hasDeposit(r.tx_hash, r.ref))) await alert("deposit missing in our books", r);
+    // Match on tx_hash + network + token: `ref` may be an external_ref or an address, so it is not a stable key.
+    if (!(await db.hasDepositTx(r.tx_hash, r.network, r.token))) await alert("deposit missing in our books", r);
   }
   for (const r of rows.filter((r) => r.kind === "withdraw")) {
     const ours = await db.findPayoutByTx(r.tx_hash);
@@ -85,7 +86,7 @@ Compare in both directions: what the ledger has that your books lack, and what y
 ## Money math
 
 - `amount` fields on webhooks and operation responses are strings in micro-units. Use `BigInt` or a decimal type.
-- `*_usd` fields are for display and reports.
+- `*_usd` fields are for display and reports. In `GET /ledger` they are JSON numbers; in `GET /deposits`, `amount_usd` is a string. Convert both to a decimal type before summing.
 - Sum fees per kind: `fee_usd` is dolaramp's, `network_fee_usd` is the network's (TRON), and `activation_usd` is part of `network_fee_usd`, not an extra.
 
 ## Webhook delivery log
@@ -98,4 +99,5 @@ Compare in both directions: what the ledger has that your books lack, and what y
 - Trusting only webhooks, with no scheduled reconciliation.
 - Adding `activation_usd` on top of `network_fee_usd`.
 - Reading days in local time. `day` and `month` are UTC.
-- Summing `*_usd` display strings with floats for accounting.
+- Summing `*_usd` values with floats for accounting.
+- Matching ledger deposits on `ref`. Use `tx_hash`.

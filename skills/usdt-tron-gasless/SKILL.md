@@ -74,6 +74,9 @@ Consequences for code:
 - A payout above that answers `400 insufficient_balance` with `balance`, `available` and `reserved_for_fees`. Size payouts from `available`.
 - `402 reserved_for_fees` means the balance covers only the reserve.
 - `allow_partial: true` sends what fits (`capped_for_fees: true` in the answer). Off by default.
+- A withdrawal accepted with `202` can still end as `withdraw.failed` with `reason: insufficient_balance`, carrying `balance_usd`, `available_usd` and `reserved_usd`.
+- **Resetting the TRON network** (`DELETE /hotwallets/tron`) answers `409 fees_outstanding` with `accrued_fees_usdt` while fees are owed. Leave that amount plus the network fee in the hotwallet and wait for pending operations to finish; `force` does not skip this check.
+- **Exporting the hotwallet key** on TRON settles accrued fees at that moment. If they cannot be settled, the answer carries `accrued_fees_usdt` and `fee_note: could_not_settle_on_export`.
 
 ## Timing
 

@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "dolaramp's skills for building stablecoin payment gateways with Claude.",
-    "version": "1.1.2"
+    "version": "1.2.0"
   },
   "plugins": [
     {

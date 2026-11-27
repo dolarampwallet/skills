@@ -32,9 +32,11 @@ const res = await dolaramp<{ children: Array<{ address: string; deposit_address:
 - **Always hand the customer `deposit_address`, not `address`.** They are the same on most networks. On TRON `deposit_address` is the gasless account and is the only one to show.
 - On Base and Arbitrum a child is one address valid on both networks, counted once against the cap.
 - `402 address_limit_reached` means the plan's address cap is full (`tier`, `limit`, `current` are in the body).
+- Other answers: `400 invalid_network` (body lists `supported`), `401 invalid_wallet_secret`, `403 insufficient_scope` (needs an `operate` key), `429 wallet_secret_locked` (wait `retry_in_s`).
 - TRON can answer `503` with `reason: gasfree_unavailable`, `retry: true`. The batch is all or nothing: no child was created. Repeat the same call.
+- Each child also carries a `telegram_url`: a link your customer can open to get deposit alerts from the dolaramp bot, without you sending anything.
 
-List them with `GET /hotwallets/{network}/children?limit=&offset=&ref=`. `ref` filters by `external_ref` (substring). `with_balance=1` adds `balance_usd` (pages of 50 or fewer).
+List them with `GET /hotwallets/{network}/children?limit=&offset=&ref=` (`limit` up to 500). `ref` filters by `external_ref` (substring). `with_balance=1` adds `balance_usd` (pages of 50 or fewer).
 
 Addresses are permanent. Reuse a customer's address for every deposit instead of creating a new one each time: it saves the address cap and, on TRON, the one-time activation fee.
 
@@ -76,6 +78,8 @@ Use `BigInt` (or a decimal type) for `amount`. Never floats for money.
 ## Poll as a safety net
 
 Webhooks can fail on your side. Reconcile with `GET /deposits?limit=200` on a schedule and credit anything `confirmed` that you have not recorded. Each row has the same fields as the webhook (`network`, `token`, `address`, `external_ref`, `amount` in micro-units, `amount_usd`, `tx_hash`, `from`, `detected_at`) plus `confirmed_at` (null while arriving) and `state`.
+
+`GET /deposits` returns only the most recent rows (`limit` up to 200, no paging). Poll often enough that a run never has more new deposits than that. For a full pass over a past day, page through `GET /ledger?kind=deposit&day=YYYY-MM-DD&offset=` (amounts there are USD numbers, not micro-units).
 
 Because both sources carry `tx_hash`, use the same key for both: `tx_hash` + `address` + `token`. A deposit credited from the webhook is then skipped by the poll, and the other way round.
 

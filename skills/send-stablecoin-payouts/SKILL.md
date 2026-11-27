@@ -13,7 +13,8 @@ Base URL `https://api.dolaramp.com/v1`, header `X-Api-Key` (an `operate` key). A
 
 1. Validate the destination: `POST /address/validate` with `{ "address": "...", "network": "tron" }`. A valid address on the wrong network loses the funds.
 2. Read the cost: `GET /quote?network=...`. `amount` is **gross**: the recipient receives `amount − fee`. To deliver an exact amount, add the quoted fee.
-3. Generate an `idempotency_key` per payout and store it with the payout record **before** calling.
+3. Check the account's withdrawal limits in `GET /me` → `withdraw_limits` (`per_operation_usd`, `per_operation_ceiling_usd`, `daily_usd`, `used_last_24h_usd`). Limits are in USD across USDT, USDC and PYUSD, over a rolling 24 hours, and are set by the account owner in the panel.
+4. Generate an `idempotency_key` per payout and store it with the payout record **before** calling.
 
 ## Withdraw
 
@@ -43,11 +44,16 @@ const { status, body } = await dolaramp<WithdrawResponse>("/hotwallet/withdraw",
 | `400 insufficient_balance` | The hotwallet cannot cover it. Nothing left | Top up or resize. On TRON the body has `balance`, `available`, `reserved_for_fees` |
 | `400` other | `amount_too_small`, `amount_below_fee`, `invalid_recipient`, `unsupported_token_network_pair` | Fix the input |
 | `402 reserved_for_fees` | TRON: the balance covers only fees owed | Top up |
+| `403 withdraw_limit_exceeded` | Over the account's limit. Body: `limit` (`per_operation` or `daily`), `limit_usd`, `requested_usd`, `used_last_24h_usd` | Split the payout, or wait for the 24 h window when `limit` is `daily`. Same key |
+| `403 ip_not_allowlisted` / `ip_allowlist_required` | The calling server's IP is not on the key's list | Configuration problem: alert operations, keep the payout queued |
+| `403 insufficient_scope` | `read` key | Use an `operate` key |
 | `409 op_in_progress` | Another operation holds this hotwallet | Retry shortly, same key |
+| `422 sponsor_refused` | Solana: the sponsor would not pay for this transfer (`reason`) | Read `reason`; usually fix the input |
+| `429` | `rate_limited`, `too_many_rejections` or `wallet_secret_locked` | Wait (`Retry-After`, `retry_after_s` or `retry_in_s`), then retry with the same key |
 | `502 withdraw_failed` | Refused by the rail after validation (`reason`). Nothing was sent | Retry with the same key |
 | `503` | Sponsor or gasless rail unavailable | Retry later, same key |
 
-**A `202` is never a failure.** The final outcome arrives, usually within a minute, as `withdraw.confirmed` or `withdraw.failed` with a `reason` (`not_landed`, `onchain_reverted`, `onchain_error`, `gasfree_failed`). After a `withdraw.failed`, nothing left the hotwallet and the same key may be used again.
+**A `202` is never a failure.** The final outcome arrives, usually within a minute, as `withdraw.confirmed` or `withdraw.failed` with a `reason` (`not_landed`, `onchain_reverted`, `onchain_error`, `gasfree_failed`, or `insufficient_balance` with `balance_usd`, `available_usd`, `reserved_usd`). After a `withdraw.failed`, nothing left the hotwallet and the same key may be used again.
 
 ## Idempotency
 
@@ -57,17 +63,20 @@ The key is reserved before anything is sent. Two calls with the same key produce
 async function payout(p: Payout) {
   // p.idempotencyKey was stored when the payout was created
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { status, body } = await withdraw(p);
+    const { status, body, retryAfter } = await withdraw(p);
     if (status === 200) return markPaid(p, body.tx_hash);
     if (status === 202) return markInFlight(p, body.operation_id);
     if (status === 409 || status === 502 || status === 503) { await sleep(5000 * (attempt + 1)); continue; }
-    return markRejected(p, body); // 400, 401, 402, 403
+    if (status === 429) { await sleep(waitSeconds(body, retryAfter) * 1000); continue; }
+    if (status === 403 && body.error?.startsWith("ip_")) return alertOps(p, body); // config problem, keep queued
+    if (status === 403 && body.error === "withdraw_limit_exceeded" && body.limit === "daily") return deferUntilWindow(p, body);
+    return markRejected(p, body); // 400, 401, 402, other 403
   }
   return markNeedsReview(p); // still unknown: reconcile via GET /operations, never resend with a new key
 }
 ```
 
-Never generate a fresh key for a retry of the same payout.
+Never generate a fresh key for a retry of the same payout. `waitSeconds` reads `Retry-After`, `retry_after_s` or `retry_in_s`, whichever is present.
 
 ## Let the webhook settle the queue
 
@@ -89,3 +98,5 @@ See the `usdt-tron-gasless` skill for the fee model.
 - Paying out to an address without validating its network.
 - Turning on `allow_partial` by default.
 - Putting the `wallet_secret` in a job payload or a log line.
+- Marking a payout as rejected on `429` or on an IP allowlist `403`. Both are temporary or configuration problems; the payout should stay queued.
+- Sizing a batch without reading `withdraw_limits` first.

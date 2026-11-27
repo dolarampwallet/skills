@@ -15,8 +15,9 @@ Base URL `https://api.dolaramp.com/v1`, header `X-Api-Key` (an `operate` key). A
 
 - `typical.fee_usdt`: the dolaramp fee.
 - `typical.network_fee_usdt`: TRON only. Charged by the network inside the transfer, separate from the fee.
-- `worst_case_new_accounts`: the same for a first-time address (token account creation on Solana, account activation on TRON).
+- `worst_case_new_accounts`: the same when the destination has never held the token (on Solana, the hotwallet's first sweep or a new payout address; on TRON, account activation). Creating children and receiving deposits costs you nothing.
 - `min_sweep_usdt`: balances below this are skipped.
+- `floored_at_minimum`, `tier` and `formula` explain how the fee was reached. An unknown network answers `400 invalid_network`.
 
 Do not hardcode fees. Read them from the quote.
 
@@ -39,8 +40,9 @@ const { body } = await dolaramp<SweepResponse>("/sweep", {
 
 - Without `child_addresses` the call scans the 20 most recent children. To sweep specific customers, pass their addresses (up to 20 per call) and loop.
 - `idempotency_key` makes a retry safe: the same key returns the original batch with `replayed: true` and moves nothing.
-- `409 op_in_progress`: another sweep or withdraw is running for that address. Retry shortly.
+- A child already being moved by another call comes back skipped with `reason: op_in_progress`. Sweep it again later.
 - `401 invalid_wallet_secret`; repeated wrong secrets lock the account for a while (`429 wallet_secret_locked`, `retry_in_s`).
+- `400` when the network has no hotwallet yet; `403 insufficient_scope` with a `read` key; `403 ip_not_allowlisted` / `ip_allowlist_required` when the calling server's IP is not on the key's list.
 
 ## Read the results
 
@@ -57,7 +59,7 @@ Handle three shapes:
 |---|---|
 | `status: "confirmed"` + `tx_hash` | Done. Solana, TON, Base and Arbitrum answer this way |
 | `status: "accepted"` + `trace_id` | TRON. Accepted, will confirm in seconds. See below |
-| `skipped: true` + `reason` | Nothing moved for this child (`below_min_sweep`, `sweep_pending`, an error) |
+| `skipped: true` + `reason` | Nothing moved for this child (`below_min_sweep`, `sweep_pending`, `op_in_progress`, an error) |
 
 A skipped child is not a failure of the batch. Report it and move on.
 
